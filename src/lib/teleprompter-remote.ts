@@ -24,13 +24,53 @@ export async function createRemote(ownerId: string) {
   throw new Error("Could not create a remote code");
 }
 
-type RemoteRow = { code: string; ownerId: string; state: unknown; stateAt: Date | null; remoteAt: Date | null };
 
-// A live remote: created in the last 12 hours.
-export async function findRemote(code: string) {
+type HostPoll = { ownerId: string; remoteAt: Date | null; offer: string | null; offerId: string | null; answerFor: string | null; commands: { id: number; command: string; value: number | null }[] };
+
+// Everything the teleprompter needs on each poll, in a single round trip to the database.
+export async function hostPoll(code: string, after: number) {
   await ensureTeleprompterRemoteTables();
-  const rows = await db.$queryRaw<RemoteRow[]>`SELECT "code", "ownerId", "state", "stateAt", "remoteAt" FROM "TeleprompterRemote" WHERE "code" = ${code} AND "createdAt" > now() - make_interval(hours => ${LIFETIME_HOURS}::int)`;
+  const rows = await db.$queryRaw<HostPoll[]>`
+    SELECT r."ownerId", r."remoteAt", r."offer", r."offerId", r."answerFor",
+      COALESCE((SELECT json_agg(json_build_object('id', c."id", 'command', c."command", 'value', c."value") ORDER BY c."id")
+                FROM (SELECT * FROM "TeleprompterCommand" WHERE "code" = r."code" AND "id" > ${after} ORDER BY "id" LIMIT 50) c), '[]'::json) AS "commands"
+    FROM "TeleprompterRemote" r
+    WHERE r."code" = ${code} AND r."createdAt" > now() - make_interval(hours => ${LIFETIME_HOURS}::int)`;
   return rows[0] ?? null;
+}
+
+type PhoneView = { state: unknown; stateAt: Date | null; answer: string | null; answerFor: string | null };
+
+// The phone's view (playback state and, while pairing, the WebRTC answer). Also marks the
+// phone as seen. One round trip.
+export async function phoneView(code: string) {
+  await ensureTeleprompterRemoteTables();
+  const rows = await db.$queryRaw<PhoneView[]>`
+    UPDATE "TeleprompterRemote" SET "remoteAt" = now()
+    WHERE "code" = ${code} AND "createdAt" > now() - make_interval(hours => ${LIFETIME_HOURS}::int)
+    RETURNING "state", "stateAt", "answer", "answerFor"`;
+  return rows[0] ?? null;
+}
+
+// Queues a command from the phone. One round trip; null when the code is unknown or expired.
+export async function queueCommand(code: string, command: string, value: number | null) {
+  await ensureTeleprompterRemoteTables();
+  const rows = await db.$queryRaw<{ id: bigint }[]>`
+    WITH r AS (
+      UPDATE "TeleprompterRemote" SET "remoteAt" = now()
+      WHERE "code" = ${code} AND "createdAt" > now() - make_interval(hours => ${LIFETIME_HOURS}::int)
+      RETURNING "code")
+    INSERT INTO "TeleprompterCommand" ("code", "command", "value") SELECT "code", ${command}, ${value} FROM r RETURNING "id"`;
+  return rows[0] ? Number(rows[0].id) : null;
+}
+
+// The phone's WebRTC offer; the teleprompter picks it up on its next poll.
+export async function saveOffer(code: string, offerId: string, offer: string) {
+  await ensureTeleprompterRemoteTables();
+  const n = await db.$executeRaw`
+    UPDATE "TeleprompterRemote" SET "offer" = ${offer}, "offerId" = ${offerId}, "answer" = NULL, "answerFor" = NULL, "remoteAt" = now()
+    WHERE "code" = ${code} AND "createdAt" > now() - make_interval(hours => ${LIFETIME_HOURS}::int)`;
+  return n > 0;
 }
 
 // Best-effort brake on a phone stuck sending commands (per server process).

@@ -55,13 +55,18 @@ const TELEPROMPTER_REMOTE_SQL = [
   `CREATE TABLE IF NOT EXISTS "TeleprompterRemote" ("code" TEXT NOT NULL, "ownerId" TEXT NOT NULL, "state" JSONB, "stateAt" TIMESTAMPTZ, "remoteAt" TIMESTAMPTZ, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT "TeleprompterRemote_pkey" PRIMARY KEY ("code"))`,
   `CREATE TABLE IF NOT EXISTS "TeleprompterCommand" ("id" BIGSERIAL NOT NULL, "code" TEXT NOT NULL, "command" TEXT NOT NULL, "value" DOUBLE PRECISION, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(), CONSTRAINT "TeleprompterCommand_pkey" PRIMARY KEY ("id"))`,
   `CREATE INDEX IF NOT EXISTS "TeleprompterCommand_code_id_idx" ON "TeleprompterCommand"("code", "id")`,
+  // WebRTC signalling for the direct phone-to-teleprompter connection.
+  `ALTER TABLE "TeleprompterRemote" ADD COLUMN IF NOT EXISTS "offer" TEXT`,
+  `ALTER TABLE "TeleprompterRemote" ADD COLUMN IF NOT EXISTS "offerId" TEXT`,
+  `ALTER TABLE "TeleprompterRemote" ADD COLUMN IF NOT EXISTS "answer" TEXT`,
+  `ALTER TABLE "TeleprompterRemote" ADD COLUMN IF NOT EXISTS "answerFor" TEXT`,
 ];
 
 let remoteReady: Promise<void> | null = null;
 
 export function ensureTeleprompterRemoteTables() {
   remoteReady ??= (async () => {
-    const [{ exists }] = await db.$queryRaw<{ exists: boolean }[]>`SELECT to_regclass('"TeleprompterCommand"') IS NOT NULL AS "exists"`;
+    const [{ exists }] = await db.$queryRaw<{ exists: boolean }[]>`SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'TeleprompterRemote' AND column_name = 'answerFor') AS "exists"`;
     if (exists) return;
     for (const sql of TELEPROMPTER_REMOTE_SQL) await db.$executeRawUnsafe(sql);
   })().catch((error) => {

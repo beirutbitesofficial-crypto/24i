@@ -3,6 +3,7 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { layoutText, type Direction, type Paragraph } from "@/lib/bidi-text";
+import { gatherIce, RTC_CONFIG, rtcSupported } from "@/lib/remote-rtc";
 
 type ScriptOption = { id: string; title: string; client: string; body: string };
 type Align = "start" | "center" | "end";
@@ -249,11 +250,56 @@ export function Teleprompter({ scripts, initialScriptId, fontClassName, ar }: { 
     }
   }
 
+  // Commands arrive over a direct WebRTC link when the phone manages to open one, and
+  // otherwise through the server (polled here). State goes back the same way.
+  const [remoteDirect, setRemoteDirect] = useState(false);
   useEffect(() => {
     if (!remoteCode) return;
     let lastId = 0;
     let busy = false;
     let stopped = false;
+    let pc: RTCPeerConnection | null = null;
+    let channel: RTCDataChannel | null = null;
+    let lastSent = "";
+    const answered = new Set<string>();
+    const open = () => channel?.readyState === "open";
+    const stateNow = () => {
+      const s = settingsRef.current;
+      return { playing: live.current.playing || live.current.count > 0, open: live.current.stage, speed: s.speed, fontSize: s.fontSize, mirror: s.mirrorX, progress: Math.min(1, Math.max(0, live.current.progress)), title: scripts.find((x) => x.id === scriptId)?.title };
+    };
+    const pushDirect = () => {
+      if (!open()) return;
+      const json = JSON.stringify({ type: "state", ...stateNow() });
+      if (json !== lastSent) { lastSent = json; channel!.send(json); }
+    };
+
+    const answer = async (offer: { id: string; sdp: string }) => {
+      if (answered.has(offer.id) || !rtcSupported()) return;
+      answered.add(offer.id);
+      pc?.close();
+      const peer = new RTCPeerConnection(RTC_CONFIG);
+      pc = peer;
+      peer.ondatachannel = (event) => {
+        channel = event.channel;
+        channel.onopen = () => { lastSent = ""; setRemoteDirect(true); setRemoteConnected(true); pushDirect(); };
+        channel.onclose = () => setRemoteDirect(false);
+        channel.onmessage = (message) => {
+          try {
+            const data = JSON.parse(String(message.data));
+            if (data.type === "cmd" && typeof data.command === "string") runCommand.current(data.command, typeof data.value === "number" ? data.value : null);
+            else if (data.type === "ping") channel?.send(JSON.stringify({ type: "pong", t: data.t }));
+          } catch { /* ignore malformed */ }
+        };
+      };
+      peer.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(peer.connectionState)) setRemoteDirect(false); };
+      try {
+        await peer.setRemoteDescription({ type: "offer", sdp: offer.sdp });
+        await peer.setLocalDescription(await peer.createAnswer());
+        await gatherIce(peer);
+        await fetch(`/api/teleprompter/remote/${remoteCode}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ answer: peer.localDescription?.sdp, answerFor: offer.id }) });
+      } catch { /* the phone falls back to the server */ }
+    };
+
     const poll = async () => {
       if (busy || stopped) return;
       busy = true;
@@ -262,19 +308,23 @@ export function Teleprompter({ scripts, initialScriptId, fontClassName, ar }: { 
         if (res.status === 404) { setRemoteCode(null); setRemoteConnected(false); return; }
         const data = await res.json();
         for (const c of data.commands || []) { lastId = Math.max(lastId, c.id); runCommand.current(c.command, c.value); }
-        setRemoteConnected(!!data.remoteConnected);
-      } catch { /* offline for a moment */ } finally { busy = false; }
+        setRemoteConnected(!!data.remoteConnected || open());
+        if (data.offer) void answer(data.offer);
+      } catch { /* offline for a moment */ } finally {
+        busy = false;
+        // Poll quickly while only the server path exists; slowly once the direct link is up.
+        if (!stopped) timer = setTimeout(poll, open() ? 1500 : 300);
+      }
     };
-    const fast = setInterval(poll, 350);
+    let timer = setTimeout(poll, 0);
+    const direct = setInterval(pushDirect, 150);
+    let tick = 0;
     const report = setInterval(() => {
-      const s = settingsRef.current;
-      void fetch(`/api/teleprompter/remote/${remoteCode}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playing: live.current.playing || live.current.count > 0, open: live.current.stage, speed: s.speed, fontSize: s.fontSize, mirror: s.mirrorX, progress: Math.min(1, Math.max(0, live.current.progress)), title: scripts.find((x) => x.id === scriptId)?.title }),
-      }).catch(() => {});
+      tick += 1;
+      if (open() && tick % 3 !== 0) return; // the direct link carries state; refresh the server copy every 3 s
+      void fetch(`/api/teleprompter/remote/${remoteCode}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(stateNow()) }).catch(() => {});
     }, 1000);
-    return () => { stopped = true; clearInterval(fast); clearInterval(report); };
+    return () => { stopped = true; clearTimeout(timer); clearInterval(direct); clearInterval(report); pc?.close(); setRemoteDirect(false); };
   }, [remoteCode, scriptId, scripts]);
 
   const remoteUrl = remoteCode && typeof window !== "undefined" ? `${window.location.origin}/teleprompter/remote?code=${remoteCode}` : "";
@@ -287,7 +337,7 @@ export function Teleprompter({ scripts, initialScriptId, fontClassName, ar }: { 
       <button type="button" className="secondary" onClick={() => { void navigator.clipboard?.writeText(remoteUrl).then(() => setNotice(t("Link copied.", "تم نسخ الرابط."))).catch(() => {}); }}>{t("Copy link", "نسخ الرابط")}</button>
       {typeof navigator !== "undefined" && "share" in navigator && <button type="button" className="secondary" onClick={() => { void navigator.share({ title: "Teleprompter remote", url: remoteUrl }).catch(() => {}); }}>{t("Share", "مشاركة")}</button>}
     </div>}
-    <small className={remoteConnected ? "tp-remote-on" : "tp-remote-off"}>{remoteConnected ? t("● Phone connected", "● التلفون متصل") : t("○ Waiting for the phone…", "○ ناطر التلفون…")}</small>
+    <small className={remoteConnected ? "tp-remote-on" : "tp-remote-off"}>{remoteConnected ? (remoteDirect ? t("● Phone connected · ⚡ direct", "● التلفون متصل · ⚡ مباشر") : t("● Phone connected (via server)", "● التلفون متصل (عبر السيرفر)")) : t("○ Waiting for the phone…", "○ ناطر التلفون…")}</small>
   </div>;
 
   // Re-clamp when the text or size changes while the prompter is open.

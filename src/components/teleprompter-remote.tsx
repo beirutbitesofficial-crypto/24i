@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { gatherIce, randomId, RTC_CONFIG, rtcSupported } from "@/lib/remote-rtc";
 
 type State = { connected: boolean; playing: boolean; open: boolean; speed: number | null; fontSize: number | null; mirror: boolean; progress: number; title: string | null };
 
@@ -14,6 +15,8 @@ export function TeleprompterRemote({ initialCode, ar: initialAr }: { initialCode
   const [input, setInput] = useState(clean(initialCode));
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState("");
+  const [direct, setDirect] = useState(false);
+  const channel = useRef<RTCDataChannel | null>(null);
 
   useEffect(() => {
     if (code) return;
@@ -36,9 +39,54 @@ export function TeleprompterRemote({ initialCode, ar: initialAr }: { initialCode
   useEffect(() => {
     if (!code) return;
     void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 1000);
+    const timer = setInterval(() => { if (document.visibilityState === "visible" && channel.current?.readyState !== "open") void refresh(); }, 1000);
     return () => clearInterval(timer);
   }, [code, refresh]);
+
+  // Try a direct link to the teleprompter (WebRTC). The server only relays the handshake;
+  // afterwards taps go straight to the teleprompter. Retries if the link drops.
+  const paired = Boolean(code && state);
+  useEffect(() => {
+    if (!paired || !rtcSupported()) return;
+    let stopped = false;
+    let pc: RTCPeerConnection | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const again = (ms: number) => { if (!stopped) { clearTimeout(retry); retry = setTimeout(connect, ms); } };
+    async function connect() {
+      pc?.close();
+      setDirect(false);
+      const peer = new RTCPeerConnection(RTC_CONFIG);
+      pc = peer;
+      const dc = peer.createDataChannel("remote", { ordered: true });
+      dc.onopen = () => { channel.current = dc; setDirect(true); };
+      dc.onclose = () => { if (channel.current === dc) channel.current = null; setDirect(false); again(3000); };
+      dc.onmessage = (message) => {
+        try {
+          const data = JSON.parse(String(message.data));
+          if (data.type === "state") setState((prev) => ({ ...(prev as State), ...data, connected: true }));
+        } catch { /* ignore malformed */ }
+      };
+      peer.onconnectionstatechange = () => { if (peer.connectionState === "failed") { peer.close(); again(8000); } };
+      try {
+        const offerId = randomId();
+        await peer.setLocalDescription(await peer.createOffer());
+        await gatherIce(peer);
+        if (stopped) return;
+        const posted = await fetch(`/api/teleprompter/remote/${code}/command`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ offer: peer.localDescription?.sdp, offerId }) });
+        if (!posted.ok) return again(10000);
+        // Wait (up to 15 s) for the teleprompter's answer.
+        for (let i = 0; i < 50 && !stopped; i++) {
+          await new Promise((r) => setTimeout(r, 300));
+          const res = await fetch(`/api/teleprompter/remote/${code}/command?offer=${offerId}`, { cache: "no-store" });
+          const data = await res.json().catch(() => ({}));
+          if (data.answer) { await peer.setRemoteDescription({ type: "answer", sdp: data.answer }); return; }
+        }
+        again(10000);
+      } catch { again(10000); }
+    }
+    void connect();
+    return () => { stopped = true; clearTimeout(retry); pc?.close(); channel.current = null; setDirect(false); };
+  }, [paired, code]);
 
   async function send(command: string, value?: number) {
     if (!code) return;
@@ -52,6 +100,10 @@ export function TeleprompterRemote({ initialCode, ar: initialAr }: { initialCode
       if (command === "mirror") return { ...s, mirror: !s.mirror };
       return s;
     });
+    const dc = channel.current;
+    if (dc && dc.readyState === "open") {
+      try { dc.send(JSON.stringify({ type: "cmd", command, value })); return; } catch { /* fall back to the server */ }
+    }
     try {
       const res = await fetch(`/api/teleprompter/remote/${code}/command`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value ? { command, value } : { command }) });
       if (!res.ok) { const data = await res.json().catch(() => ({})); setError(data.error || "Error"); }
@@ -81,7 +133,7 @@ export function TeleprompterRemote({ initialCode, ar: initialAr }: { initialCode
       <button type="submit" className="tpr-btn tpr-primary">{t("Connect", "اتصال")}</button>
     </form> : <>
       <div className={`tpr-status ${state.connected ? "on" : "off"}`}>
-        <span>{state.connected ? t("● Connected", "● متصل") : t("○ Teleprompter not responding", "○ التيليبرومبتر مش عم يرد")}</span>
+        <span>{state.connected ? (direct ? t("● Connected · ⚡ direct", "● متصل · ⚡ مباشر") : t("● Connected (via server)", "● متصل (عبر السيرفر)")) : t("○ Teleprompter not responding", "○ التيليبرومبتر مش عم يرد")}</span>
         {state.title && <small dir="auto">{state.title}</small>}
         <div className="tp-progress"><span style={{ width: `${Math.round((state.progress || 0) * 100)}%` }} /></div>
       </div>
