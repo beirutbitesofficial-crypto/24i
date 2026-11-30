@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { invoiceState, money } from "./money";
+import { notify } from "./notifications";
 
 // The agency's standard monthly packages. They are created on first use and can be edited
 // or extended from Finance afterwards; existing packages with the same name are left alone.
@@ -60,6 +61,20 @@ const monthLabel = (d: Date) => d.toLocaleDateString("en", { month: "long", year
 
 const isPackageLine = (description: string) => / package · /.test(description);
 
+// Packages are monthly: each ClientPackage row covers one month from its start date.
+export const GRACE_DAYS = 7; // after the month ends without renewal, the client becomes Inactive
+export const REMIND_DAYS = 3; // managers are reminded this many days before the month ends
+const DAY = 24 * 60 * 60 * 1000;
+
+export function addMonths(date: Date, months: number) {
+  const d = new Date(date);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + months);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d;
+}
+
 // Puts a client on a package and makes sure this month has exactly one package invoice.
 // - First package this month: the current package is closed, the new one opens and this
 //   month's invoice is issued.
@@ -80,9 +95,11 @@ export async function assignClientPackage(
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const description = `${pkg.name} package · ${monthLabel(now)}`;
+  // "This month" is the current package month when it has one, otherwise the calendar month.
+  const period = await tx.clientPackage.findFirst({ where: { clientId, startsAt: { lte: now }, endsAt: { gt: now } }, orderBy: { startsAt: "desc" } });
 
   const thisMonth = (await tx.invoice.findMany({
-    where: { clientId, voidedAt: null, issuedAt: { gte: monthStart } },
+    where: { clientId, voidedAt: null, issuedAt: period ? { gte: period.startsAt, lt: period.endsAt! } : { gte: monthStart } },
     include: { revenueItems: true, payments: { where: { reversedAt: null } } },
     orderBy: { issuedAt: "desc" },
   })).filter((inv) => inv.revenueItems.some((r) => isPackageLine(r.description)));
@@ -120,11 +137,12 @@ export async function assignClientPackage(
       await tx.clientPackage.updateMany({ where: { clientId, id: { not: current.id }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, data: { endsAt: now } });
       assignedId = current.id;
     } else {
-      assignedId = (await tx.clientPackage.create({ data: { clientId, packageId: pkg.id, startsAt: now, price: pkg.price, usage: {} } })).id;
+      assignedId = (await tx.clientPackage.create({ data: { clientId, packageId: pkg.id, startsAt: now, endsAt: addMonths(now, 1), price: pkg.price, usage: {} } })).id;
     }
   } else {
     await tx.clientPackage.updateMany({ where: { clientId, OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, data: { endsAt: now } });
-    assignedId = (await tx.clientPackage.create({ data: { clientId, packageId: pkg.id, startsAt: now, price: pkg.price, usage: {} } })).id;
+    assignedId = (await tx.clientPackage.create({ data: { clientId, packageId: pkg.id, startsAt: now, endsAt: addMonths(now, 1), price: pkg.price, usage: {} } })).id;
+    await tx.client.updateMany({ where: { id: clientId, status: "INACTIVE" }, data: { status: "ACTIVE" } });
     const number = `INV-${now.toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
     invoice = await tx.invoice.create({
       data: { clientId, number, total: pkg.price, dueDate: now, status: "UNPAID", revenueItems: { create: { description, amount: pkg.price, kind: "SERVICE" } } },
@@ -197,22 +215,34 @@ export type BillingSummary = {
   price: string | null;
   status: "PAID" | "PARTIALLY_PAID" | "UNPAID" | null;
   due: string;
+  // Monthly renewal
+  periodEnd: string | null; // end of the latest paid-for month (ISO)
+  renewal: "none" | "active" | "due" | "expired" | "renewed";
+  removeOn: string | null; // when the client becomes Inactive if not renewed (ISO)
 };
 
 // Current package and payment state for each client, for the Clients table.
 export async function billingSummaries(clientIds: string[]) {
   const now = new Date();
-  const [packages, invoices] = await Promise.all([
+  const [packages, invoices, latest] = await Promise.all([
     db.clientPackage.findMany({
       where: { clientId: { in: clientIds }, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
       include: { package: true },
       orderBy: { startsAt: "desc" },
     }),
     db.invoice.findMany({ where: { clientId: { in: clientIds }, voidedAt: null }, include: { payments: { where: { reversedAt: null } } } }),
+    db.clientPackage.findMany({ where: { clientId: { in: clientIds } }, include: { package: true }, orderBy: [{ endsAt: { sort: "desc", nulls: "first" } }] }),
   ]);
   const result = new Map<string, BillingSummary>();
   for (const id of clientIds) {
-    const current = packages.find((p) => p.clientId === id);
+    const last = latest.find((p) => p.clientId === id);
+    const current = packages.find((p) => p.clientId === id) ?? (last && last.endsAt && last.endsAt <= now ? last : undefined);
+    const end = last?.endsAt ?? null;
+    const renewal: BillingSummary["renewal"] = !last ? "none"
+      : !end ? "active"
+      : end <= now ? "expired"
+      : last.startsAt > now ? "renewed"
+      : end.getTime() - now.getTime() <= REMIND_DAYS * DAY ? "due" : "active";
     const e = (current?.package.entitlements || {}) as { reels?: unknown; posts?: unknown };
     const mine = invoices.filter((i) => i.clientId === id);
     let due = money(0);
@@ -229,7 +259,101 @@ export async function billingSummaries(clientIds: string[]) {
       price: current ? current.price.toFixed(0) : null,
       status: !mine.length ? null : due.eq(0) ? "PAID" : partlyPaid ? "PARTIALLY_PAID" : "UNPAID",
       due: due.toFixed(2),
+      periodEnd: end ? end.toISOString() : null,
+      renewal,
+      removeOn: end ? new Date(end.getTime() + GRACE_DAYS * DAY).toISOString() : null,
     });
   }
   return result;
+}
+
+// Adds the next month of the client's package (same package and price), issues its invoice and
+// records what was paid. Renewing early starts the new month when the current one ends;
+// renewing after it lapsed starts it today and brings an Inactive client back to Active.
+export async function renewClientPackage(
+  tx: Prisma.TransactionClient,
+  { clientId, payment, amount, actorId, method = "Cash" }: { clientId: string; payment: BillingInput["payment"]; amount?: string; actorId: string; method?: string },
+) {
+  const now = new Date();
+  const last = await tx.clientPackage.findFirst({ where: { clientId }, include: { package: true }, orderBy: [{ endsAt: { sort: "desc", nulls: "first" } }] });
+  if (!last) throw new BillingError("This client has no package to renew. Set a package first.", 409);
+  const lastEnd = last.endsAt ?? addMonths(last.startsAt, 1);
+  if (last.startsAt > now) throw new BillingError("The next month is already renewed.", 409);
+  const start = lastEnd > now ? lastEnd : now;
+  const end = addMonths(start, 1);
+  const price = last.price;
+  const partial = payment === "PARTIAL" ? money(amount || "0") : null;
+  if (partial && (partial.lte(0) || partial.gte(price))) throw new BillingError(`A partial payment must be more than 0 and less than $${price.toFixed(0)}`, 400);
+
+  if (!last.endsAt) await tx.clientPackage.update({ where: { id: last.id }, data: { endsAt: lastEnd } });
+  const row = await tx.clientPackage.create({ data: { clientId, packageId: last.packageId, startsAt: start, endsAt: end, price, usage: {} } });
+  const number = `INV-${start.toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
+  const invoice = await tx.invoice.create({
+    data: { clientId, number, total: price, issuedAt: start, dueDate: start, status: "UNPAID", revenueItems: { create: { description: `${last.package.name} package · ${monthLabel(start)}`, amount: price, kind: "SERVICE" } } },
+  });
+  await tx.financialTransaction.create({ data: { type: "INVOICE", amount: price, invoiceId: invoice.id, createdById: actorId } });
+  if (payment === "PAID") await recordPayment(tx, invoice.id, price, "PAID", actorId, method);
+  else if (partial) await recordPayment(tx, invoice.id, partial, "PARTIALLY_PAID", actorId, method);
+  const reactivated = (await tx.client.updateMany({ where: { id: clientId, status: "INACTIVE" }, data: { status: "ACTIVE" } })).count > 0;
+  await tx.auditLog.create({
+    data: { userId: actorId, action: "CLIENT_PACKAGE_RENEWED", entityType: "ClientPackage", entityId: row.id, newValue: { clientId, package: last.package.name, from: start.toISOString(), to: end.toISOString(), invoice: number, payment, reactivated } },
+  });
+  return { invoice, start, end, reactivated };
+}
+
+// Runs the monthly cycle: reminds managers before a month ends, warns when it has ended, and
+// makes clients that did not renew Inactive after the grace period (they keep their login and
+// data; renewing brings them back). Throttled per server process; also exposed as a cron job.
+let lastCycle = 0;
+export async function enforceRenewals({ force = false } = {}) {
+  if (!force && Date.now() - lastCycle < 10 * 60 * 1000) return null;
+  lastCycle = Date.now();
+  const now = new Date();
+
+  // Packages from before monthly renewals were open-ended: give them a month end, the next
+  // anniversary of their start date, so nobody is made Inactive on the day this ships.
+  const openEnded = await db.clientPackage.findMany({ where: { endsAt: null } });
+  for (const p of openEnded) {
+    let end = addMonths(p.startsAt, 1);
+    for (let i = 2; end <= now && i < 240; i++) end = addMonths(p.startsAt, i);
+    await db.clientPackage.update({ where: { id: p.id }, data: { endsAt: end } });
+  }
+
+  const rows = await db.clientPackage.findMany({ include: { client: { select: { id: true, brandName: true, status: true } } }, orderBy: { endsAt: "desc" } });
+  const latest = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) if (!latest.has(r.clientId)) latest.set(r.clientId, r);
+
+  const staff = (await db.user.findMany({ where: { status: "ACTIVE", role: { key: { in: ["ADMIN", "MANAGER"] } } }, select: { id: true } })).map((u) => u.id);
+  const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Beirut" });
+  const once = async (action: string, entityId: string) => {
+    if (await db.auditLog.findFirst({ where: { action, entityId }, select: { id: true } })) return false;
+    await db.auditLog.create({ data: { action, entityType: "ClientPackage", entityId, newValue: {} } });
+    return true;
+  };
+  let reminded = 0, expired = 0, deactivated = 0;
+
+  for (const p of latest.values()) {
+    if (!p.endsAt || p.client.status === "INACTIVE") continue;
+    const end = p.endsAt;
+    const removeOn = new Date(end.getTime() + GRACE_DAYS * DAY);
+    if (now >= removeOn) {
+      await db.$transaction([
+        db.client.update({ where: { id: p.clientId }, data: { status: "INACTIVE" } }),
+        db.auditLog.create({ data: { action: "CLIENT_NOT_RENEWED", entityType: "Client", entityId: p.clientId, newValue: { monthEnded: end.toISOString(), status: "INACTIVE" } } }),
+      ]);
+      deactivated++;
+      if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName} moved to Inactive`, body: `Their month ended on ${fmt(end)} and was not renewed. Renew from Clients to bring them back.`, deepLink: "/clients?show=inactive" });
+    } else if (now >= end) {
+      if (await once("RENEWAL_EXPIRED", p.id)) {
+        expired++;
+        if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName}: month ended, not renewed`, body: `It ended on ${fmt(end)}. If it is not renewed, the client becomes Inactive on ${fmt(removeOn)}.`, deepLink: "/clients" });
+      }
+    } else if (end.getTime() - now.getTime() <= REMIND_DAYS * DAY) {
+      if (await once("RENEWAL_REMINDER", p.id)) {
+        reminded++;
+        if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName}: renewal due ${fmt(end)}`, body: `Their ${p.price.toFixed(0)}$ month ends on ${fmt(end)}. Renew it from Clients.`, deepLink: "/clients" });
+      }
+    }
+  }
+  return { normalized: openEnded.length, reminded, expired, deactivated };
 }

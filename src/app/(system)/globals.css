@@ -531,3 +531,11 @@ main > div > .chat-thread, .workspace > .chat-thread { height: calc(100dvh - 170
 }
 .bubble-row.pending .bubble { opacity: .65; }
 .tp-link { display: inline-flex; align-items: center; text-decoration: none; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink-2); font-weight: 600; background: var(--surface); }
+.client-filter { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.client-filter a { font-weight: 600; }
+.client-filter small { color: var(--muted); }
+.renewal-line { font-size: 12px; }
+.renewal-line.due { color: var(--warning); font-weight: 600; }
+.renewal-line.expired { color: var(--danger); font-weight: 600; }
+.renewal-line.renewed { color: var(--success); }
+.billing-actions-inline { display: flex; flex-wrap: wrap; gap: 4px 12px; }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { currentUser, assignedClientIds } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { LoginForm } from "@/components/login-form";
+import { enforceRenewals } from "@/lib/client-billing";
 import { AppShell } from "@/components/app-shell";
 import { AuthLayout } from "@/components/auth-layout";
 import { Empty, Icon } from "@/components/ui";
@@ -64,6 +65,7 @@ export default async function Home() {
 
   const ar = user.language === "AR";
   const greeting = homeGreeting(user.role.key, user.name.split(" ")[0], ar);
+  if (["ADMIN", "MANAGER"].includes(user.role.key)) void enforceRenewals().catch((error) => console.error("renewal check failed", error));
   const clientIds = assignedClientIds(user);
   const scope = clientIds ? { clientId: { in: clientIds } } : {};
   const isClient = user.role.key === "CLIENT";

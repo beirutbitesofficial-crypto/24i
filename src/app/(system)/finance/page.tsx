@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requirePageUser, hasPermission, assignedClientIds } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { money } from "@/lib/money";
+import { enforceRenewals } from "@/lib/client-billing";
 import { AppShell } from "@/components/app-shell";
 import { FinanceManager } from "@/components/finance-manager";
 import { Badge, Card, Empty, Icon, humanize, usd } from "@/components/ui";
@@ -58,6 +59,7 @@ export default async function Finance() {
   }
 
   if (!hasPermission(user, "finance.read")) redirect("/");
+  await enforceRenewals().catch((error) => console.error("renewal check failed", error));
   const canPackages = hasPermission(user, "packages.write");
   const canInvoice = hasPermission(user, "finance.invoices.write");
   const canPayment = hasPermission(user, "finance.payments.write");
@@ -67,7 +69,7 @@ export default async function Finance() {
 
   const [tx, clients, invoices, categories, employees, salaryProfiles, expenses, salaryPayments, packages] = await Promise.all([
     db.financialTransaction.findMany({ where: { createdAt: { gte: start } } }),
-    db.client.findMany({ select: { id: true, brandName: true }, orderBy: { brandName: "asc" } }),
+    db.client.findMany({ where: { status: { not: "INACTIVE" } }, select: { id: true, brandName: true }, orderBy: { brandName: "asc" } }),
     db.invoice.findMany({ where: { voidedAt: null }, include: { client: true, payments: { where: { reversedAt: null } } }, orderBy: { issuedAt: "desc" }, take: 100 }),
     db.expenseCategory.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.user.findMany({ where: { status: "ACTIVE", role: { key: { not: "CLIENT" } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),

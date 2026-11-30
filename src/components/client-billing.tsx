@@ -4,7 +4,12 @@ import { FormEvent, useState } from "react";
 import { Badge } from "@/components/ui";
 
 export type PackageOption = { id: string; name: string; price: string; reels: number; posts: number };
-export type BillingSummary = { packageName: string | null; reels: number; posts: number; price: string | null; status: "PAID" | "PARTIALLY_PAID" | "UNPAID" | null; due: string };
+export type BillingSummary = {
+  packageName: string | null; reels: number; posts: number; price: string | null; status: "PAID" | "PARTIALLY_PAID" | "UNPAID" | null; due: string;
+  periodEnd?: string | null; renewal?: "none" | "active" | "due" | "expired" | "renewed"; removeOn?: string | null;
+};
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 const CUSTOM = "__custom";
 const MONEY = "\\d+(\\.\\d{1,2})?";
@@ -79,8 +84,47 @@ export function PackageCell({ clientId, summary, packages, canEdit }: { clientId
 
   return <span className="billing-cell">
     {summary?.packageName ? <><b>{summary.packageName}</b><small>{summary.reels} reels · {summary.posts} posts · ${summary.price}/mo</small></> : <span className="muted">No package</span>}
-    {canEdit && <button type="button" className="link-button" onClick={() => setEditing(true)}>{summary?.packageName ? "Change" : "Set package"}</button>}
+    {summary?.periodEnd && <RenewalLine summary={summary} />}
+    {canEdit && <span className="billing-actions-inline">
+      <button type="button" className="link-button" onClick={() => setEditing(true)}>{summary?.packageName ? "Change" : "Set package"}</button>
+      {summary?.packageName && summary.renewal !== "renewed" && <RenewButton clientId={clientId} summary={summary} />}
+    </span>}
   </span>;
+}
+
+function RenewalLine({ summary }: { summary: BillingSummary }) {
+  const end = summary.periodEnd!;
+  if (summary.renewal === "renewed") return <small className="renewal-line renewed">✓ Next month renewed</small>;
+  if (summary.renewal === "expired") return <small className="renewal-line expired">Ended {day(end)} · not renewed{summary.removeOn ? ` · inactive on ${day(summary.removeOn)}` : ""}</small>;
+  if (summary.renewal === "due") return <small className="renewal-line due">Renewal due {day(end)}</small>;
+  return <small className="renewal-line">Renews {day(end)}</small>;
+}
+
+// Adds the next month of the same package (new invoice) and records what was paid.
+function RenewButton({ clientId, summary }: { clientId: string; summary: BillingSummary }) {
+  const [open, setOpen] = useState(false);
+  const [payment, setPayment] = useState("UNPAID");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function renew(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const amount = String(new FormData(e.currentTarget).get("amount") || "").trim();
+    setBusy(true); setError("");
+    try { await post(clientId, { action: "renew", payment, ...(payment === "PARTIAL" ? { amount } : {}) }); window.location.reload(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Request failed"); setBusy(false); }
+  }
+  if (!open) return <button type="button" className="link-button" onClick={() => setOpen(true)}>Renew next month</button>;
+  return <form className="billing-edit" onSubmit={renew}>
+    <small className="muted">{summary.packageName} · ${summary.price} for one more month{summary.periodEnd && summary.renewal !== "expired" ? `, from ${day(summary.periodEnd)}` : ", from today"}</small>
+    <label>Payment<select value={payment} onChange={(e) => setPayment(e.target.value)}>
+      <option value="UNPAID">Not paid yet</option>
+      <option value="PAID">Paid in full</option>
+      <option value="PARTIAL">Partly paid</option>
+    </select></label>
+    {payment === "PARTIAL" && <label>Amount paid (USD)<input name="amount" inputMode="decimal" pattern={MONEY} required placeholder={`Less than ${summary.price}`} /></label>}
+    {error && <small className="billing-error">{error}</small>}
+    <span className="billing-actions"><button disabled={busy}>{busy ? "Saving…" : "Renew"}</button><button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button></span>
+  </form>;
 }
 
 export function PaymentCell({ clientId, summary, canPay }: { clientId: string; summary?: BillingSummary; canPay: boolean }) {
