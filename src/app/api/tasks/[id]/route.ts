@@ -73,7 +73,7 @@ async function handlePATCH(req: Request, { params }: { params: Promise<{ id: str
         kind: "TASK",
         title: "Task completed",
         body: `${user.name} completed ${task.client?.brandName ? `${task.client.brandName} · ` : ""}${task.title}`,
-        deepLink: "/tasks",
+        deepLink: "/system/tasks",
       });
     }
   }

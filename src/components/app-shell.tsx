@@ -74,7 +74,7 @@ const arRoles: Record<string, string> = {
   PARTNER: "شريك",
 };
 
-const WORKSPACE = ["/", "/tasks", "/content", "/scripts", "/teleprompter", "/shooting", "/meetings", "/calendar", "/chat", "/notifications"];
+const WORKSPACE = ["/system", "/system/tasks", "/system/content", "/system/scripts", "/system/teleprompter", "/system/shooting", "/system/meetings", "/system/calendar", "/system/chat", "/system/notifications"];
 const CHAT_ROLES = ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER", "EDITOR", "CLIENT"];
 
 export function AppShell({ user, title, kicker, actions, children }: { user: ShellUser; title: string; kicker: string; actions?: React.ReactNode; children: React.ReactNode }) {
@@ -84,24 +84,24 @@ export function AppShell({ user, title, kicker, actions, children }: { user: She
   const ar = user.language === "AR";
 
   const items: Item[] = ([
-    { href: "/", icon: "dashboard", label: ar ? "الرئيسية" : "Home", permission: "dashboard.read" },
-    { href: "/tasks", icon: "check", label: ar ? "المهام" : "Tasks", permission: "tasks.read" },
-    { href: "/content", icon: "image", label: ar ? "المحتوى" : "Content", permission: "content.read" },
-    { href: "/teleprompter", icon: "teleprompter", label: ar ? "التيليبرومبتر" : "Teleprompter", roles: ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER", "EDITOR", "CLIENT", "PARTNER"] },
-    { href: "/scripts", icon: "script", label: ar ? "السكربتات" : "Scripts", roles: ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER", "EDITOR", "CLIENT", "PARTNER"] },
-    { href: "/shooting", icon: "camera", label: ar ? "أيام التصوير" : "Shooting days", roles: ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER"] },
-    { href: "/meetings", icon: "calendar", label: ar ? "الاجتماعات" : "Meetings", roles: ["ADMIN", "MANAGER"] },
-    { href: "/calendar", icon: "calendar", label: ar ? "التقويم" : "Calendar", permission: "calendar.read" },
-    { href: "/chat", icon: "chat", label: ar ? "الرسائل" : "Messages", roles: CHAT_ROLES },
-    { href: "/notifications", icon: "bell", label: ar ? "الإشعارات" : "Notifications", permission: "notifications.read" },
-    { href: "/clients", icon: "briefcase", label: ar ? (client ? "شركتي" : "العملاء") : (client ? "My company" : "Clients"), permission: "clients.read" },
-    { href: "/projects", icon: "folder", label: ar ? "المشاريع" : "Projects", permission: "projects.read" },
-    { href: "/files", icon: "file", label: ar ? "الملفات" : "Files", permission: "files.read", hideForClient: true },
-    { href: "/finance", icon: "wallet", label: ar ? (client ? "المدفوعات" : "المالية") : (client ? "Payments" : "Finance"), permission: client ? "finance.client.read" : "finance.read" },
-    { href: "/reports", icon: "chart", label: ar ? "التقارير" : "Reports", permission: "finance.reports.read" },
-    { href: "/users", icon: "users", label: ar ? "المستخدمون" : "Users", permission: "users.read" },
-    { href: "/audit", icon: "shield", label: ar ? "سجل التدقيق" : "Audit log", permission: "audit.read" },
-    { href: "/settings", icon: "settings", label: ar ? "الإعدادات" : "Settings", permission: "settings.read" },
+    { href: "/system", icon: "dashboard", label: ar ? "الرئيسية" : "Home", permission: "dashboard.read" },
+    { href: "/system/tasks", icon: "check", label: ar ? "المهام" : "Tasks", permission: "tasks.read" },
+    { href: "/system/content", icon: "image", label: ar ? "المحتوى" : "Content", permission: "content.read" },
+    { href: "/system/teleprompter", icon: "teleprompter", label: ar ? "التيليبرومبتر" : "Teleprompter", roles: ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER", "EDITOR", "CLIENT", "PARTNER"] },
+    { href: "/system/scripts", icon: "script", label: ar ? "السكربتات" : "Scripts", roles: ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER", "EDITOR", "CLIENT", "PARTNER"] },
+    { href: "/system/shooting", icon: "camera", label: ar ? "أيام التصوير" : "Shooting days", roles: ["ADMIN", "MANAGER", "SOCIAL_MEDIA_MANAGER"] },
+    { href: "/system/meetings", icon: "calendar", label: ar ? "الاجتماعات" : "Meetings", roles: ["ADMIN", "MANAGER"] },
+    { href: "/system/calendar", icon: "calendar", label: ar ? "التقويم" : "Calendar", permission: "calendar.read" },
+    { href: "/system/chat", icon: "chat", label: ar ? "الرسائل" : "Messages", roles: CHAT_ROLES },
+    { href: "/system/notifications", icon: "bell", label: ar ? "الإشعارات" : "Notifications", permission: "notifications.read" },
+    { href: "/system/clients", icon: "briefcase", label: ar ? (client ? "شركتي" : "العملاء") : (client ? "My company" : "Clients"), permission: "clients.read" },
+    { href: "/system/projects", icon: "folder", label: ar ? "المشاريع" : "Projects", permission: "projects.read" },
+    { href: "/system/files", icon: "file", label: ar ? "الملفات" : "Files", permission: "files.read", hideForClient: true },
+    { href: "/system/finance", icon: "wallet", label: ar ? (client ? "المدفوعات" : "المالية") : (client ? "Payments" : "Finance"), permission: client ? "finance.client.read" : "finance.read" },
+    { href: "/system/reports", icon: "chart", label: ar ? "التقارير" : "Reports", permission: "finance.reports.read" },
+    { href: "/system/users", icon: "users", label: ar ? "المستخدمون" : "Users", permission: "users.read" },
+    { href: "/system/audit", icon: "shield", label: ar ? "سجل التدقيق" : "Audit log", permission: "audit.read" },
+    { href: "/system/settings", icon: "settings", label: ar ? "الإعدادات" : "Settings", permission: "settings.read" },
   ] as Item[]).filter((item) => can(item.permission) && !(client && item.hideForClient) && (!item.roles || item.roles.includes(user.role.key)));
 
   const strip = ({ href, label, icon }: Item): NavItem => ({ href, label, icon });

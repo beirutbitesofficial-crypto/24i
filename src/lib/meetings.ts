@@ -22,7 +22,7 @@ export function managerMessage(m: Meeting) {
     `${when} (Lebanon time) · ${m.format}`,
     `Phone: ${m.phone} · ${m.email}`,
     m.notes ? `Notes: ${m.notes}` : "",
-    `Confirm: ${appUrl()}/meetings`,
+    `Confirm: ${appUrl()}/system/meetings`,
   ].filter(Boolean).join("\n");
   return { text, params: [m.name, m.service, when, m.format, m.phone] };
 }

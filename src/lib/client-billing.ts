@@ -342,16 +342,16 @@ export async function enforceRenewals({ force = false } = {}) {
         db.auditLog.create({ data: { action: "CLIENT_NOT_RENEWED", entityType: "Client", entityId: p.clientId, newValue: { monthEnded: end.toISOString(), status: "INACTIVE" } } }),
       ]);
       deactivated++;
-      if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName} moved to Inactive`, body: `Their month ended on ${fmt(end)} and was not renewed. Renew from Clients to bring them back.`, deepLink: "/clients?show=inactive" });
+      if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName} moved to Inactive`, body: `Their month ended on ${fmt(end)} and was not renewed. Renew from Clients to bring them back.`, deepLink: "/system/clients?show=inactive" });
     } else if (now >= end) {
       if (await once("RENEWAL_EXPIRED", p.id)) {
         expired++;
-        if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName}: month ended, not renewed`, body: `It ended on ${fmt(end)}. If it is not renewed, the client becomes Inactive on ${fmt(removeOn)}.`, deepLink: "/clients" });
+        if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName}: month ended, not renewed`, body: `It ended on ${fmt(end)}. If it is not renewed, the client becomes Inactive on ${fmt(removeOn)}.`, deepLink: "/system/clients" });
       }
     } else if (end.getTime() - now.getTime() <= REMIND_DAYS * DAY) {
       if (await once("RENEWAL_REMINDER", p.id)) {
         reminded++;
-        if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName}: renewal due ${fmt(end)}`, body: `Their ${p.price.toFixed(0)}$ month ends on ${fmt(end)}. Renew it from Clients.`, deepLink: "/clients" });
+        if (staff.length) await notify(staff, { kind: "PAYMENT", title: `${p.client.brandName}: renewal due ${fmt(end)}`, body: `Their ${p.price.toFixed(0)}$ month ends on ${fmt(end)}. Renew it from Clients.`, deepLink: "/system/clients" });
       }
     }
   }

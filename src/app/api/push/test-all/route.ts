@@ -29,7 +29,7 @@ async function handlePOST() {
     kind: "SYSTEM",
     title: "24i Production test",
     body: "Push notifications are working on this device.",
-    deepLink: "/notifications",
+    deepLink: "/system/notifications",
   });
 
   await db.auditLog.create({

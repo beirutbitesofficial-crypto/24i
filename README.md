@@ -3,13 +3,13 @@
 Production-oriented Next.js/PostgreSQL foundation for agency operations. It includes a relational Prisma domain model, secure cookie sessions with Argon2id passwords, server-side RBAC/client isolation helpers, immutable content versions, separate visual/caption approvals, mandatory revision notes, slide-specific carousel notes, exact decimal payment accounting, append-only financial transactions/audits, push subscriptions, PWA shell and a responsive dashboard.
 
 
-## Public website (`/website`)
+## Public website (`/`) and system (`/system`)
 
-The public marketing site is part of this app: `24iproduction.com` opens the system and `24iproduction.com/website` opens the site. Its code lives in `src/app/(website)/website`, `src/components/website` and `src/lib/website`. It has its own root layout and Tailwind stylesheet, so it never shares CSS with the system, whose pages live in the `src/app/(system)` route group. Studio contact details are in `src/lib/website/site.ts`. For the contact and booking forms to send, set `RESEND_API_KEY` + `FORM_TO_EMAIL` (or `FORM_WEBHOOK_URL`); otherwise production submissions return a 503 with a "reach us directly" message.
+The public marketing site and the agency system are one app: `24iproduction.com` opens the website and `24iproduction.com/system` opens the system. Website code lives in `src/app/(website)` (its form APIs and booking status page stay under `/website/...`), `src/components/website` and `src/lib/website`; system pages live in `src/app/(system)/system`. `src/middleware.ts` redirects old system links (e.g. `/tasks` → `/system/tasks`) and `/website` → `/`. The website has its own root layout and Tailwind stylesheet, so it never shares CSS with the system. Studio contact details are in `src/lib/website/site.ts`. For the contact and booking forms to send, set `RESEND_API_KEY` + `FORM_TO_EMAIL` (or `FORM_WEBHOOK_URL`); otherwise production submissions return a 503 with a "reach us directly" message.
 
 ### Meeting bookings
 
-"Book a meeting" on the website creates a **pending** `MeetingRequest` (table created on first use, see `prisma/migrations/3_meetings`). Admins and Managers get an in-app and push notification and, when the WhatsApp Cloud API is configured, a WhatsApp message on `MEETINGS_WHATSAPP_TO`. They confirm or decline in **/meetings**; the client then gets a WhatsApp message (automatically with the Cloud API, otherwise through a one-tap prefilled wa.me link). Clients can follow their request at the status link shown after booking. Slots that are pending or confirmed are hidden from the booking form.
+"Book a meeting" on the website creates a **pending** `MeetingRequest` (table created on first use, see `prisma/migrations/3_meetings`). Admins and Managers get an in-app and push notification and, when the WhatsApp Cloud API is configured, a WhatsApp message on `MEETINGS_WHATSAPP_TO`. They confirm or decline in **/system/meetings**; the client then gets a WhatsApp message (automatically with the Cloud API, otherwise through a one-tap prefilled wa.me link). Clients can follow their request at the status link shown after booking. Slots that are pending or confirmed are hidden from the booking form.
 
 ## Local setup
 

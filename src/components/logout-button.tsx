@@ -33,7 +33,7 @@ export function LogoutButton({ label = "Sign out", variant = "text" }: { label?:
         body: JSON.stringify({ pushEndpoint }),
       });
       if (!res.ok) throw new Error(`Sign out failed (${res.status})`);
-      window.location.replace("/");
+      window.location.replace("/system");
     } catch {
       setBusy(false);
       window.alert(label === "Sign out" ? "Could not sign out. Check your connection and try again." : "تعذّر تسجيل الخروج. تأكد من الاتصال وحاول مجدداً.");

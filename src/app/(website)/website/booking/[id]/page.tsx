@@ -25,7 +25,7 @@ export default async function BookingStatus({ params, searchParams }: { params: 
   return (
     <main className="min-h-screen-d flex items-center justify-center bg-ink px-6 py-24 text-cream">
       <div className="w-full max-w-xl border border-cream/15 p-8 sm:p-12">
-        <Link href="/website" className="font-wide text-xl">
+        <Link href="/" className="font-wide text-xl">
           24i<span className="ml-2 font-mono text-[10px] font-normal uppercase tracking-[0.4em] [font-stretch:100%]">Production</span>
         </Link>
         <p className="mt-10 font-mono text-xs uppercase tracking-[0.4em] text-mute">Meeting request</p>

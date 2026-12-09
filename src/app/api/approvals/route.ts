@@ -147,7 +147,7 @@ async function handlePOST(req: Request) {
       body: state === "APPROVED"
         ? `${content.client.brandName} approved ${content.title} — visual + caption.`
         : `${content.client.brandName} wants changes to ${what} on ${content.title}: ${parsed.data.note}`,
-      deepLink: `/content/${content.id}`,
+      deepLink: `/system/content/${content.id}`,
     });
   }
 

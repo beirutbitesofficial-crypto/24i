@@ -66,7 +66,7 @@ export async function requireUser() {
 // For server components: send signed-out visitors to the login screen.
 export async function requirePageUser() {
   const user = await currentUser();
-  if (!user) redirect("/");
+  if (!user) redirect("/system");
   return user;
 }
 

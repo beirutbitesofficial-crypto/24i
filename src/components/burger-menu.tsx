@@ -9,21 +9,21 @@ import { Icon } from "@/components/ui";
 type Item = { href: string; label: string };
 
 const icons: Record<string, string> = {
-  "/": "dashboard",
-  "/notifications": "bell",
-  "/users": "users",
-  "/clients": "briefcase",
-  "/projects": "folder",
-  "/tasks": "check",
-  "/content": "image",
-  "/scripts": "script",
-  "/shooting": "camera",
-  "/calendar": "calendar",
-  "/files": "file",
-  "/finance": "wallet",
-  "/reports": "chart",
-  "/audit": "shield",
-  "/settings": "settings",
+  "/system": "dashboard",
+  "/system/notifications": "bell",
+  "/system/users": "users",
+  "/system/clients": "briefcase",
+  "/system/projects": "folder",
+  "/system/tasks": "check",
+  "/system/content": "image",
+  "/system/scripts": "script",
+  "/system/shooting": "camera",
+  "/system/calendar": "calendar",
+  "/system/files": "file",
+  "/system/finance": "wallet",
+  "/system/reports": "chart",
+  "/system/audit": "shield",
+  "/system/settings": "settings",
 };
 
 export function BurgerMenu({ items, userName, roleName, signOutLabel, ar = false }: { items: Item[]; userName: string; roleName: string; signOutLabel: string; ar?: boolean }) {
@@ -58,7 +58,7 @@ export function BurgerMenu({ items, userName, roleName, signOutLabel, ar = false
       </div>
       <nav className="burger-nav" aria-label={ar ? "القائمة الرئيسية" : "Main navigation"}>
         {items.map((item) => {
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const active = item.href === "/system" ? pathname === "/system" : pathname.startsWith(item.href);
           const pending = navigating === item.href;
           return <Link
             key={item.href}

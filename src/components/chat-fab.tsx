@@ -29,8 +29,8 @@ export function ChatFab({ label }: { label: string }) {
     return () => { alive = false; clearInterval(timer); navigator.serviceWorker?.removeEventListener("message", onWorkerMessage); window.removeEventListener("chat:read", load); document.removeEventListener("visibilitychange", load); };
   }, [pathname]);
 
-  if (pathname?.startsWith("/chat")) return null;
-  return <a href="/chat" className="chat-fab" aria-label={unread ? `${label} (${unread})` : label} title={label}>
+  if (pathname?.startsWith("/system/chat")) return null;
+  return <a href="/system/chat" className="chat-fab" aria-label={unread ? `${label} (${unread})` : label} title={label}>
     <Icon name="chat" size={24} />
     {unread > 0 && <span className="chat-fab-count">{unread > 99 ? "99+" : unread}</span>}
   </a>;

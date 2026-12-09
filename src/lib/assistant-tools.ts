@@ -178,34 +178,34 @@ export async function runAction(user: SessionUser, tool: string, a: Json): Promi
   switch (tool) {
     case "submit_version":
       await call(submitVersion, clean({ fileId: s(a.fileId), notes: s(a.notes), caption: s(a.caption), hashtags: s(a.hashtags) }), { id: s(a.contentId) });
-      return { message: "Version sent.", link: `/content/${s(a.contentId)}` };
+      return { message: "Version sent.", link: `/system/content/${s(a.contentId)}` };
     case "create_content": {
       const created = await call(createContent, { clientId: s(a.clientId), title: s(a.title), type: s(a.type), platform: Array.isArray(a.platforms) && a.platforms.length ? a.platforms.map(String) : ["INSTAGRAM"] });
       if (s(a.fileId)) await call(submitVersion, clean({ fileId: s(a.fileId), notes: s(a.notes), caption: s(a.caption) }), { id: created.id });
-      return { message: s(a.fileId) ? "Content created and the file was sent." : "Content created.", link: `/content/${created.id}` };
+      return { message: s(a.fileId) ? "Content created and the file was sent." : "Content created.", link: `/system/content/${created.id}` };
     }
     case "submit_caption":
       await call(submitCaption, clean({ caption: s(a.caption), hashtags: s(a.hashtags), cta: s(a.cta) }), { id: s(a.contentId) });
-      return { message: "Caption submitted.", link: `/content/${s(a.contentId)}` };
+      return { message: "Caption submitted.", link: `/system/content/${s(a.contentId)}` };
     case "schedule_content":
       await call(scheduleContent, { scheduledAt: s(a.scheduledAt) }, { id: s(a.contentId) });
-      return { message: "Scheduled.", link: `/content/${s(a.contentId)}` };
+      return { message: "Scheduled.", link: `/system/content/${s(a.contentId)}` };
     case "send_message":
       await call(sendChat, clean({ body: s(a.body), toRole: user.role.key === "CLIENT" ? s(a.toRole) : undefined }), { clientId: s(a.clientId) });
-      return { message: "Message sent.", link: user.role.key === "CLIENT" ? "/chat" : `/chat?client=${s(a.clientId)}` };
+      return { message: "Message sent.", link: user.role.key === "CLIENT" ? "/system/chat" : `/system/chat?client=${s(a.clientId)}` };
     case "create_script": {
       const created = await call(createScript, { clientId: s(a.clientId), title: s(a.title), body: s(a.body) });
-      return { message: "Script saved.", link: `/scripts#${created.id}` };
+      return { message: "Script saved.", link: `/system/scripts#${created.id}` };
     }
     case "create_task":
       await call(createTask, clean({ title: s(a.title), assigneeIds: Array.isArray(a.assigneeIds) ? a.assigneeIds.map(String) : [], clientId: s(a.clientId), description: s(a.description), priority: s(a.priority) || "MEDIUM", category: "General", dueAt: s(a.dueAt) }));
-      return { message: "Task created.", link: "/tasks" };
+      return { message: "Task created.", link: "/system/tasks" };
     case "update_task_status":
       await call(updateTask, clean({ status: s(a.status), note: s(a.note) }), { id: s(a.taskId) });
-      return { message: "Task updated.", link: "/tasks" };
+      return { message: "Task updated.", link: "/system/tasks" };
     case "review_content":
       await call(review, clean({ contentId: s(a.contentId), decision: s(a.decision), scope: a.decision === "APPROVED" ? "ALL" : s(a.scope) || "ALL", note: s(a.note) }));
-      return { message: a.decision === "APPROVED" ? "Approved." : "Your notes were sent to the team.", link: `/content/${s(a.contentId)}` };
+      return { message: a.decision === "APPROVED" ? "Approved." : "Your notes were sent to the team.", link: `/system/content/${s(a.contentId)}` };
   }
   throw new Error("Unknown action");
 }
