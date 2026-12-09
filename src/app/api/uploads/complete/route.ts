@@ -104,7 +104,7 @@ async function handlePOST(req: Request) {
         kind: "SYSTEM",
         title: "New file uploaded — check it",
         body: `${user.name} uploaded ${file.originalName} for ${client.brandName}.`,
-        deepLink: "/files",
+        deepLink: "/system/files",
       });
     }
   }

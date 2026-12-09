@@ -168,7 +168,7 @@ async function handlePOST(req: Request, { params }: { params: Promise<{ id: stri
         kind: "APPROVAL",
         title: "Content ready for approval",
         body: `${user.name} uploaded ${content.title} with the caption. Review it, then approve or request changes.`,
-        deepLink: `/content/${id}`,
+        deepLink: `/system/content/${id}`,
       });
     }
   } else {
@@ -196,7 +196,7 @@ async function handlePOST(req: Request, { params }: { params: Promise<{ id: stri
         kind: "APPROVAL",
         title: `${label} uploaded — check it`,
         body: `${user.name} uploaded ${content.title} for ${content.client.brandName}. Add the caption, then confirm to send it to the client.`,
-        deepLink: `/content/${id}`,
+        deepLink: `/system/content/${id}`,
       });
     }
   }

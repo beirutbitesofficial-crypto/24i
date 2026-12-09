@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { nav, site } from "@/lib/website/site";
 import { FooterLinks } from "./footer-links";
 
@@ -14,6 +15,7 @@ export function Footer() {
         <div className="flex flex-col gap-3 pt-6 font-mono text-[10px] uppercase tracking-[0.3em] text-mute sm:flex-row sm:justify-between">
           <span>© {new Date().getFullYear()} {site.name}</span>
           <span>{site.address}</span>
+          <Link href="/system" className="transition hover:text-cream">Client login →</Link>
         </div>
       </div>
     </footer>

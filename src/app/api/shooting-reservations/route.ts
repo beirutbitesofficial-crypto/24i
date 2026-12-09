@@ -111,7 +111,7 @@ async function handlePOST(req: Request) {
       kind: "SYSTEM",
       title: "Shooting day reserved",
       body: `${user.name} reserved ${client.brandName} · ${parsed.data.title}.`,
-      deepLink: "/shooting",
+      deepLink: "/system/shooting",
     });
   }
 

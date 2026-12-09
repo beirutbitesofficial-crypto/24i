@@ -32,7 +32,7 @@ export function LoginForm() {
 
           // Reload once after authentication so PwaRegister runs with the
           // signed-in session and saves this browser/device subscription.
-          window.location.href = "/";
+          window.location.href = "/system";
         } catch {
           setError("Server unavailable. Please try again.");
         } finally {

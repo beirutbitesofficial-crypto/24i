@@ -327,7 +327,7 @@ export function Teleprompter({ scripts, initialScriptId, fontClassName, ar }: { 
     return () => { stopped = true; clearTimeout(timer); clearInterval(direct); clearInterval(report); pc?.close(); setRemoteDirect(false); };
   }, [remoteCode, scriptId, scripts]);
 
-  const remoteUrl = remoteCode && typeof window !== "undefined" ? `${window.location.origin}/teleprompter/remote?code=${remoteCode}` : "";
+  const remoteUrl = remoteCode && typeof window !== "undefined" ? `${window.location.origin}/system/teleprompter/remote?code=${remoteCode}` : "";
   const remoteBox = remotePanel && <div className="tp-remote-panel" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("Phone remote", "ريموت التلفون")} dir={ar ? "rtl" : "ltr"}>
     <button type="button" className="tp-remote-close" onClick={() => setRemotePanel(false)} aria-label={t("Close", "إغلاق")}>✕</button>
     <b>📱 {t("Control from another phone", "تحكّم من تلفون تاني")}</b>

@@ -60,7 +60,7 @@ async function handlePOST(req: Request, { params }: { params: Promise<{ id: stri
       kind: "APPROVAL",
       title: "Client edited the caption and approved",
       body: `${content.client.brandName} updated the caption of ${content.title} and approved it.`,
-      deepLink: `/content/${id}`,
+      deepLink: `/system/content/${id}`,
     });
   }
 

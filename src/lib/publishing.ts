@@ -179,7 +179,7 @@ export async function publishApprovedContent(contentId: string, baseUrl: string)
         kind: "SYSTEM",
         title: "Automatic publishing needs attention",
         body: `${content.client.brandName}: ${content.title} failed on ${failed.length} channel(s). Other channels were not duplicated.`,
-        deepLink: `/content/${contentId}`,
+        deepLink: `/system/content/${contentId}`,
       });
     }
   }

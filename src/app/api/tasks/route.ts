@@ -62,7 +62,7 @@ async function handlePOST(req: Request) {
       kind: "TASK",
       title: `New task from ${user.name}`,
       body: `${task.client?.brandName ? `${task.client.brandName} · ` : ""}${task.title}`,
-      deepLink: "/tasks",
+      deepLink: "/system/tasks",
     });
   }
 

@@ -47,7 +47,7 @@ async function handlePATCH(req: Request, { params }: { params: Promise<{ id: str
       });
       const recipients = await scriptTeamRecipients(script.clientId, reader.id);
       if (recipients.length) {
-        await notify(recipients, { kind: "TASK", title: "Client updated a script", body: `${script.client.brandName} updated “${parsed.data.title}”.`, deepLink: `/scripts#${script.id}` });
+        await notify(recipients, { kind: "TASK", title: "Client updated a script", body: `${script.client.brandName} updated “${parsed.data.title}”.`, deepLink: `/system/scripts#${script.id}` });
       }
       return NextResponse.json({ ok: true });
     }
@@ -96,7 +96,7 @@ async function handlePATCH(req: Request, { params }: { params: Promise<{ id: str
         kind: "APPROVAL",
         title: "Revised script ready",
         body: `${user.name} updated “${parsed.data.title}”. Review the new version.`,
-        deepLink: `/scripts#${script.id}`,
+        deepLink: `/system/scripts#${script.id}`,
       });
     }
 
@@ -165,7 +165,7 @@ async function handlePATCH(req: Request, { params }: { params: Promise<{ id: str
       body: decision === "APPROVED"
         ? `${script.client.brandName} approved “${script.title}”.`
         : `${script.client.brandName} requested changes on “${script.title}”: ${parsed.data.note}`,
-      deepLink: `/scripts#${script.id}`,
+      deepLink: `/system/scripts#${script.id}`,
     });
   }
 

@@ -90,7 +90,7 @@ async function handlePOST(req: Request, { params }: Ctx) {
           kind: "SYSTEM",
           title: fromClient ? `💬 ${client.brandName} → ${ROLE_LABEL[toRole!]}` : `💬 ${user.name} (${user.role.name})`,
           body: preview,
-          deepLink: fromClient ? `/chat?client=${clientId}` : "/chat",
+          deepLink: fromClient ? `/system/chat?client=${clientId}` : "/system/chat",
         });
       }
     } catch (error) {

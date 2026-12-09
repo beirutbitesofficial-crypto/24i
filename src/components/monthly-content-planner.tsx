@@ -97,7 +97,7 @@ export function MonthlyContentPlanner({ clients, month, ar = false }: { clients:
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not save monthly plan");
       setMessage(ar ? "تم حفظ خطة الشهر بالتقويم." : "Monthly plan saved to the calendar.");
-      window.location.href = `/calendar?month=${month}`;
+      window.location.href = `/system/calendar?month=${month}`;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : (ar ? "تعذّر حفظ الخطة." : "Could not save plan."));
     } finally {

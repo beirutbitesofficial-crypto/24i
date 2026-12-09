@@ -76,7 +76,7 @@ async function handlePOST(req: Request) {
       kind: "APPROVAL",
       title: "Script ready for approval",
       body: `${user.name} sent “${script.title}” for ${client.brandName}. Review it and approve or request changes.`,
-      deepLink: `/scripts#${script.id}`,
+      deepLink: `/system/scripts#${script.id}`,
     });
   }
 
@@ -115,7 +115,7 @@ async function createClientScript(data: z.infer<typeof schema>) {
       kind: "TASK",
       title: "New script from client",
       body: `${client.brandName} wrote “${script.title}”.`,
-      deepLink: `/scripts#${script.id}`,
+      deepLink: `/system/scripts#${script.id}`,
     });
   }
   return NextResponse.json(script, { status: 201 });

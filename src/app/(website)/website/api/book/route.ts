@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       kind: "SYSTEM",
       title: "New meeting request",
       body: `${d.name} · ${d.service} · ${formatMeetingDate(d.date)} ${d.time} (${d.format}). Waiting for your confirmation.`,
-      deepLink: "/meetings",
+      deepLink: "/system/meetings",
     });
 
     after(async () => {

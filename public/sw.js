@@ -1,9 +1,9 @@
-const CACHE="24i-shell-v7";
+const CACHE="24i-shell-v8";
 const APP_ICON="/icon-192.png?v=3";
 
 self.addEventListener("install",(event)=>{
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache)=>cache.addAll(["/","/offline.html",APP_ICON])));
+  event.waitUntil(caches.open(CACHE).then((cache)=>cache.addAll(["/system","/offline.html",APP_ICON])));
 });
 
 self.addEventListener("activate",(event)=>{
@@ -15,8 +15,10 @@ self.addEventListener("activate",(event)=>{
 
 self.addEventListener("fetch",(event)=>{
   if(event.request.method!=="GET")return;
-  // The public website under /website is a separate experience; leave it to the network.
-  if(new URL(event.request.url).pathname.startsWith("/website"))return;
+  // Only the system (/system) uses the offline fallback; the public website is left to the network.
+  const path=new URL(event.request.url).pathname;
+  if(event.request.mode==="navigate"&&!path.startsWith("/system"))return;
+  if(path.startsWith("/website"))return;
   event.respondWith(
     fetch(event.request).catch(()=>caches.match(event.request).then((response)=>response||caches.match("/offline.html")))
   );
@@ -29,10 +31,10 @@ self.addEventListener("push",(event)=>{
       body:data.body,
       icon:APP_ICON,
       badge:APP_ICON,
-      data:{url:data.deepLink||"/"}
+      data:{url:data.deepLink||"/system"}
     }),
     // Tell open pages something new arrived so they refresh right away (e.g. the chat).
-    self.clients.matchAll({type:"window",includeUncontrolled:true}).then((list)=>list.forEach((c)=>c.postMessage({type:"push",deepLink:data.deepLink||"/"})))
+    self.clients.matchAll({type:"window",includeUncontrolled:true}).then((list)=>list.forEach((c)=>c.postMessage({type:"push",deepLink:data.deepLink||"/system"})))
   ]));
 });
 
